@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tap Dino v2 — Evolução Neural</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-title">
+          <h1>Tap Dino</h1>
+          <span class="version-tag mono">v2</span>
+        </div>
+        <span class="subtitle">Evolução neural em tempo real</span>
+      </div>
+
+      <div class="controls">
+        <button id="btn-toggle" class="btn btn-primary" type="button">Pausar</button>
+        <button id="btn-next-gen" class="btn" type="button" title="Encerrar a geração atual e evoluir imediatamente">Próxima geração</button>
+        <button id="btn-best-solo" class="btn" type="button" title="Ver apenas o melhor cérebro encontrado até agora jogando">Assistir melhor</button>
+        <button id="btn-play-human" class="btn" type="button" title="Jogar manualmente contra o melhor cérebro da IA na mesma pista">Jogar (vs IA)</button>
+        <button id="btn-reset" class="btn btn-danger" type="button">Reiniciar</button>
+      </div>
+    </header>
+
+    <section class="toolbar" aria-label="Parâmetros da simulação">
+      <div class="control-group">
+        <span>Velocidade</span>
+        <div class="segmented" id="speed-buttons" role="group" aria-label="Velocidade da simulação">
+          <button type="button" data-speed="1" class="active">1×</button>
+          <button type="button" data-speed="3">3×</button>
+          <button type="button" data-speed="8">8×</button>
+          <button type="button" data-speed="20">20×</button>
+          <button type="button" data-speed="50">50×</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label for="pop-size">Indivíduos</label>
+        <select id="pop-size">
+          <option value="25">25</option>
+          <option value="50" selected>50</option>
+          <option value="100">100</option>
+          <option value="200">200</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="mutation-rate">Mutação <span id="mutation-value" class="mono">12%</span></label>
+        <input id="mutation-rate" type="range" min="1" max="45" value="12" />
+      </div>
+
+      <div class="control-group">
+        <label for="repro-mode">Reprodução</label>
+        <select id="repro-mode">
+          <option value="hybrid" selected>Híbrido</option>
+          <option value="asexual">Só mutação</option>
+          <option value="crossover">Crossover</option>
+        </select>
+      </div>
+
+      <label class="checkbox-label" title="Aumenta mutação e imigrantes quando gerações ficam estagnadas">
+        <input id="adaptive-mutation" type="checkbox" checked />
+        <span>Adaptativa</span>
+      </label>
+
+      <div class="control-group seed-group">
+        <label class="checkbox-label" title="Reutilizar a mesma semente de obstáculos para comparar estratégias de forma justa">
+          <input id="fixed-seed" type="checkbox" />
+          <span>Semente fixa</span>
+        </label>
+        <span id="seed-display" class="seed-chip mono">#0001</span>
+        <button id="btn-new-seed" class="btn-icon" type="button" title="Sortear nova semente">↻</button>
+      </div>
+
+      <label class="checkbox-label">
+        <input id="show-sensors" type="checkbox" checked />
+        <span>Linhas de visão</span>
+      </label>
+
+      <label class="checkbox-label">
+        <input id="show-hitboxes" type="checkbox" />
+        <span>Hitboxes</span>
+      </label>
+
+      <label class="checkbox-label">
+        <input id="show-ghosts" type="checkbox" checked />
+        <span>População</span>
+      </label>
+    </section>
+
+    <main class="stage">
+      <section class="panel game-panel" aria-label="Arena do jogo">
+        <div class="stats-strip">
+          <div class="stat">
+            <span class="stat-label">Geração</span>
+            <strong id="stat-gen" class="mono">1</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Vivos</span>
+            <strong id="stat-alive" class="mono">50/50</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Pontos</span>
+            <strong id="stat-score" class="mono">0</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Recorde</span>
+            <strong id="stat-best" class="mono accent">0</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Diversidade</span>
+            <strong id="stat-diversity" class="mono">100%</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Vel. jogo</span>
+            <strong id="stat-game-speed" class="mono">6.2</strong>
+          </div>
+        </div>
+
+        <div class="canvas-wrap game-wrap">
+          <canvas id="game-canvas" aria-label="Simulação do jogo Tap Dino com múltiplos indivíduos"></canvas>
+          <div id="mode-badge" class="mode-badge hidden">Assistindo melhor cérebro salvo</div>
+          <div id="phase-badge" class="phase-badge mono">Fase 1 · Cactos</div>
+          <div id="human-overlay" class="human-overlay hidden">
+            <div class="overlay-card">
+              <div class="overlay-title">Fim da rodada</div>
+              <div class="overlay-scores mono">
+                <div><span>Você</span><strong id="ov-human-score">0</strong></div>
+                <div class="divider">×</div>
+                <div><span>IA</span><strong id="ov-ia-score" class="accent">0</strong></div>
+              </div>
+              <div class="overlay-hint">Pressione <kbd>Espaço</kbd> ou clique para jogar novamente</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="lower-grid">
+        <section class="panel nn-panel" aria-label="Visualização da rede neural">
+          <div class="panel-header">
+            <div>
+              <h2>Rede neural do líder</h2>
+              <p class="panel-desc">Verde-azulado excita, coral inibe. O ponto acima dos nós indica o sinal e força do bias.</p>
+            </div>
+            <div class="nn-legend">
+              <span class="legend-item"><i class="dot pos"></i>Positivo</span>
+              <span class="legend-item"><i class="dot neg"></i>Negativo</span>
+            </div>
+          </div>
+
+          <div class="canvas-wrap nn-wrap">
+            <canvas id="nn-canvas" aria-label="Diagrama interativo em tempo real da rede neural do líder"></canvas>
+          </div>
+
+          <div id="nn-inspector" class="nn-inspector mono">
+            Passe o cursor sobre um neurônio para inspecionar pesos e bias · 10→10→2 (132 parâmetros)
+          </div>
+
+          <div class="nn-footer">
+            <div class="action-group">
+              <div class="action-pill" id="pill-jump">
+                <span class="pill-dot"></span>
+                <span>Pular</span>
+                <span id="val-jump" class="mono">0.00</span>
+              </div>
+              <div class="action-pill" id="pill-duck">
+                <span class="pill-dot"></span>
+                <span>Abaixar</span>
+                <span id="val-duck" class="mono">0.00</span>
+              </div>
+              <span id="val-fitness" class="fitness-chip mono">Fitness: 0</span>
+            </div>
+            <div class="brain-actions">
+              <button id="btn-export" class="btn btn-sm" type="button">Exportar</button>
+              <button id="btn-import" class="btn btn-sm" type="button">Importar</button>
+              <input id="file-import" type="file" accept="application/json" hidden />
+            </div>
+          </div>
+        </section>
+
+        <section class="panel metrics-panel" aria-label="Desempenho por geração">
+          <div class="panel-header">
+            <div>
+              <h2>Desempenho por geração</h2>
+              <p class="panel-desc">Melhor pontuação, média da população e diversidade genética ao longo do treino.</p>
+            </div>
+            <div class="nn-legend">
+              <span class="legend-item"><i class="line best"></i>Melhor</span>
+              <span class="legend-item"><i class="line avg"></i>Média</span>
+              <span class="legend-item"><i class="line div"></i>Diversidade</span>
+            </div>
+          </div>
+
+          <div class="canvas-wrap chart-wrap">
+            <canvas id="chart-canvas" aria-label="Gráfico de desempenho e diversidade por geração"></canvas>
+          </div>
+
+          <div class="table-wrap">
+            <table class="gen-table">
+              <thead>
+                <tr>
+                  <th>Ger.</th>
+                  <th>Melhor</th>
+                  <th>Média</th>
+                  <th>Fitness</th>
+                  <th>Div.</th>
+                  <th>Mut.</th>
+                </tr>
+              </thead>
+              <tbody id="gen-tbody">
+                <tr>
+                  <td colspan="6" class="empty-cell">Aguardando o fim da primeira geração...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/nn.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/visualizer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
